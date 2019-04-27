@@ -38,27 +38,15 @@ import string
 import time
 import sys
 import os
-if sys.version_info[0] > 2:
-    from openimu.file_storage import OpenIMULog
-else:
-    from file_storage import OpenIMULog
+from file_storage import OpenIMULog
 import collections
 import glob
 import struct
 import json
 import threading
-import ssl
-import requests
-
 from pathlib import Path
-if sys.version_info[0] > 2:
-
-    from openimu.imu_input_packet import InputPacket
-    from openimu.bootloader_input_packet import BootloaderInputPacket
-else:
-    from imu_input_packet import InputPacket
-    from bootloader_input_packet import BootloaderInputPacket
-
+from imu_input_packet import InputPacket
+from bootloader_input_packet import BootloaderInputPacket
 from azure.storage.blob import BlockBlobService
 
 class OpenIMU:
@@ -78,21 +66,10 @@ class OpenIMU:
         self.data_buffer = []       # serial read buffer
         self.packet_buffer = []     # packet parsing buffer
         self.sync_state = 0
-        self.sync_pattern = collections.deque(4*[0], 4)  # create 4 byte FIFO
+        self.sync_pattern = collections.deque(4*[0], 4)  # create 4 byte FIFO 
 
-        ssl._create_default_https_context = ssl._create_unverified_context
-
-        try:
-            with open('openimu.json') as json_data:
-                self.imu_properties = json.load(json_data)
-                print ('Referring to openimu.json on local')
-        except:
-            url = "https://raw.githubusercontent.com/Aceinna/python-openimu/master/openimu.json"
-            response = requests.get(url)
-            output = response.json()
-            self.imu_properties = output
-            print (
-                'Referring to openimu.json on GitHub. If you want modify the OpenIMU JSON data, please store an openimu.json in root of your terminal')
+        with open('openimu.json') as json_data:
+            self.imu_properties = json.load(json_data)
 
     def find_device(self):
         ''' Finds active ports and then autobauds units
@@ -268,7 +245,7 @@ class OpenIMU:
         C = InputPacket(self.imu_properties, 'gV')
         self.write(C.bytes)
         #time.sleep(0.05)
-        return self.openimu_get_packet('gV')
+        return self.openimu_get_packet('gV')    
 
     def connect(self):
         '''Continous data collection loop to get and process data packets
@@ -481,20 +458,18 @@ class OpenIMU:
             except:
                 return False
             return struct.unpack('<Q', b)[0]
-        elif type == 'uint32':
-            try: 
-                b = struct.pack('4B', *data)
-            except:
-                return False
-            return struct.unpack('<L', b)[0]
         elif type == 'int64':
             try:
                 b = struct.pack('8B', *data)
             except:
                 return False
             return struct.unpack('<q', b)[0]
-        elif type == 'double':
-            return struct.unpack('<d', bytearray(data))[0]
+        elif type == 'uint32':
+            try: 
+                b = struct.pack('4B', *data)
+            except:
+                return False
+            return struct.unpack('<L', b)[0]
         elif type == 'char8':
             try:
                 b = struct.pack('8B', *data)
@@ -636,3 +611,6 @@ if __name__ == "__main__":
     imu.start_log()
     time.sleep(20)
     imu.stop_log()
+  
+	
+    
