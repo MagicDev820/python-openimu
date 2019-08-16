@@ -184,7 +184,7 @@ class OpenIMU:
                                 # self.disconnect()
                             
                     else:   
-                        if e.message.find('Error') >= 0:
+                        if e.args[0].find('Error') >= 0:
                             try:
                                 if s:
                                     s.close()
@@ -210,6 +210,7 @@ class OpenIMU:
             for x in self.imu_properties['userConfiguration']:
                 if x['paramId'] == 2:
                     bandListFromOptions = x['options']
+                    break
             for baud in bandListFromOptions:
                 if self.ser:
                     self.ser.baudrate = baud
@@ -247,7 +248,7 @@ class OpenIMU:
                         print('autoconnected')
                         return True
                     else:
-                        print('no port')
+                        print('no port available in record connection.jsop')
                         return False
                 else:
                     return False
@@ -312,9 +313,9 @@ class OpenIMU:
         self.write(C.bytes)
 
         if action == 'stored':
+            print ('here')
             time.sleep(1)
-            returnedStatus = self.read(10000)
-
+            returnedStatus = self.ser.readline().strip()
             decodedStatus = binascii.hexlify(returnedStatus)
             return self.decodeOutput(decodedStatus)
 
@@ -339,8 +340,6 @@ class OpenIMU:
         # output['hardIronY'] = self.hardIronCal(value[14:18], 'axis')
         # output['SoftIronRatio'] = self.hardIronCal(value[18:22], 'ratio')
         # output['SoftIronAngle'] = self.hardIronCal(value[22:26], 'angle')
-
-
 
         hard_iron_x['value'] = self.hardIronCal(value[26:30], 'axis')
         hard_iron_x['name'] = 'Hard Iron X'
@@ -368,7 +367,6 @@ class OpenIMU:
 
     def hardIronCal(self, value, type):
         decodedValue = int(value, 16)
-        print (decodedValue)
         if type == 'axis':
             if decodedValue > 2 ** 15:
                 newDecodedValue = (decodedValue - 2 ** 16)
