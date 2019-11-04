@@ -23,7 +23,7 @@ class WSHandler(tornado.websocket.WebSocketHandler):
     def open(self):
         self.callback = tornado.ioloop.PeriodicCallback(self.send_data, callback_rate)
         self.callback.start()
-        self.callback2 = tornado.ioloop.PeriodicCallback(self.detect_status, 500)
+        self.callback2 = tornado.ioloop.PeriodicCallback(self.detect_status, 1000)
         self.callback2.start()
 
     def detect_status(self):        
@@ -229,7 +229,7 @@ if __name__ == "__main__":
         #    "certfile": os.path.join(os.path.abspath("."), "./cert/ssl.cert"),
         #    "keyfile": os.path.join(os.path.abspath("."), "./cert/ssl.key"),
         # })
-        http_server.listen(8000)        
+        http_server.listen(8123)        
         
         tornado.ioloop.IOLoop.instance().start()
     
