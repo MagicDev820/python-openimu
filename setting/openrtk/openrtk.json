@@ -56,7 +56,6 @@
 				"e2",
 				"K1",
 				"pS",
-				"sR",
 				"sK"
 			]
 		},
@@ -627,10 +626,15 @@
 				"graphs": []
 			},
 			{
-				"name": "sR",
-				"description": "snr",
+				"name": "sK",
+				"description": "skyview",
 				"isList": 1,
 				"payload": [
+                    {
+						"type": "double",
+						"name": "timeOfWeek",
+						"unit": "msec"
+					},
 					{
 						"type": "uint8",
 						"name": "satelliteId",
@@ -640,7 +644,12 @@
 						"type": "uint8",
 						"name": "systemId",
 						"unit": ""
-					},
+                    },
+                    {
+						"type": "uint8",
+						"name": "antennaId",
+						"unit": ""
+                    },
 					{
 						"type": "uint8",
 						"name": "l1cn0",
@@ -651,30 +660,8 @@
 						"name": "l2cn0",
 						"unit": ""
 					},
-					{
-						"type": "uint8",
-						"name": "antennaId",
-						"unit": ""
-					}
-				],
-				"graphs": []
-			},
-			{
-				"name": "sK",
-				"description": "skyview",
-				"isList": 1,
-				"payload": [
-					{
-						"type": "uint8",
-						"name": "satelliteId",
-						"unit": ""
-					},
-					{
-						"type": "uint8",
-						"name": "systemId",
-						"unit": ""
-					},
-					{
+					
+                    {
 						"type": "float",
 						"name": "azimuth",
 						"unit": ""
