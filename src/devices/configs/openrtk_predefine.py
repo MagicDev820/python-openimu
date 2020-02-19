@@ -1,4 +1,1 @@
-"""
-predefined params for openrtk
-"""
-JSON_FILE_NAME = 'openrtk.json'
+json_file_name = 'openrtk.json'

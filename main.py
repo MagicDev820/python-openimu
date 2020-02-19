@@ -1,19 +1,14 @@
-"""
-Application Entry
-"""
 import os
 import sys
 import argparse
-#import traceback
+import traceback
 from src.bootstrap.loader import Loader
 
-IS_WINDOWS = sys.platform.__contains__(
+is_windows = sys.platform.__contains__(
     'win32') or sys.platform.__contains__('win64')
-IS_LATER_PY_38 = sys.version_info > (3, 8)
+is_later_py_38 = sys.version_info > (3, 8)
 
 def receive_args():
-    """parse input arguments
-    """
     parser = argparse.ArgumentParser()
     parser.description = argparse.ArgumentParser(
         description='Aceinna python driver input args command:')
@@ -29,20 +24,20 @@ def receive_args():
 
 if __name__ == '__main__':
     # compatible code for windows python 3.8
-    if IS_WINDOWS and IS_LATER_PY_38:
+    if is_windows and is_later_py_38:
         import asyncio
         asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
-    ARGS = receive_args()
-    PLATFORM = ARGS.host
+    args = receive_args()
+    platform = args.host
     try:
-        APP = Loader.create(PLATFORM, options=ARGS)
-        APP.listen()
+        app = Loader.create(platform, options=args)
+        app.listen()
     except KeyboardInterrupt:  # response for KeyboardInterrupt such as Ctrl+C
         print('User stop this program by KeyboardInterrupt! File:[{0}], Line:[{1}]'.format(
             __file__, sys._getframe().f_lineno))
-        APP.stop()
+        app.stop()
         sys.exit()
-    except Exception:
+    except Exception as e:
         # traceback.print_exc() # For development
         os._exit(1)
