@@ -24,8 +24,6 @@ from ..upgrade_workers import (
     SDKUpgradeWorker
 )
 from ..upgrade_center import UpgradeCenter
-from ..parsers.open_field_parser import encode_value
-
 
 class Provider(OpenDeviceBase):
     '''
@@ -240,7 +238,7 @@ class Provider(OpenDeviceBase):
             if rtcm_port != '':
                 print('OpenRTK log GNSS UART {0}'.format(rtcm_port))
                 self.rtcm_serial_port = serial.Serial(
-                    rtcm_port, '460800', timeout=0.005)
+                    rtcm_port, '460800', timeout=0.1)
                 if self.rtcm_serial_port.isOpen():
                     self.rtcm_logf = open(
                         file_name + '/' + 'rtcm_rover_' + file_time + '.bin', "wb")
@@ -251,7 +249,7 @@ class Provider(OpenDeviceBase):
             if debug_port != '':
                 print('OpenRTK log DEBUG UART {0}'.format(debug_port))
                 self.debug_serial_port = serial.Serial(
-                    debug_port, '460800', timeout=0.005)
+                    debug_port, '460800', timeout=0.1)
                 if self.debug_serial_port.isOpen():
                     if self.app_info['app_name'] == 'RAWDATA':
                         self.debug_logf = open(
@@ -640,38 +638,12 @@ class Provider(OpenDeviceBase):
         '''
         Update paramters value
         '''
-        input_parameters = self.properties['userConfiguration']
-        grouped_parameters = {}
-
         for parameter in params:
-            exist_parameter = next(
-                (x for x in input_parameters if x['paramId'] == parameter['paramId']), None)
-
-            if exist_parameter:
-                has_group = grouped_parameters.__contains__(
-                    exist_parameter['category'])
-                if not has_group:
-                    grouped_parameters[exist_parameter['category']] = []
-
-                current_group = grouped_parameters[exist_parameter['category']]
-
-                current_group.append({'paramId':parameter['paramId'], 'value':parameter['value'], 'type': exist_parameter['type']})
-
-        for group in grouped_parameters.values():
-            message_bytes = []
-            for parameter in group:
-                message_bytes.extend(
-                    encode_value('int8',parameter['paramId'])
-                )
-                message_bytes.extend(
-                    encode_value(parameter['type'],parameter['value'])
-                )
-                print('parameter type {0}, value {1}'.format(parameter['type'],parameter['value']))
             # result = self.set_param(parameter)
-            command_line = helper.build_packet(
-                'uB', message_bytes)
-            for s in command_line:
-                print(hex(s))
+            command_line = helper.build_input_packet(
+                'uP', properties=self.properties,
+                param=parameter['paramId'],
+                value=parameter['value'])
 
             result = yield self._message_center.build(command=command_line)
 
@@ -685,8 +657,6 @@ class Provider(OpenDeviceBase):
                         'error': data
                     }
                 }
-                break
-
             if data > 0:
                 yield {
                     'packetType': 'error',
@@ -694,7 +664,6 @@ class Provider(OpenDeviceBase):
                         'error': data
                     }
                 }
-                break
 
         yield {
             'packetType': 'success',
