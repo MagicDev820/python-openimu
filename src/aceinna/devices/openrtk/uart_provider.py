@@ -32,7 +32,7 @@ class Provider(OpenDeviceBase):
     OpenRTK UART provider
     '''
 
-    def __init__(self, communicator):
+    def __init__(self, communicator, *args):
         super(Provider, self).__init__(communicator)
         self.type = 'RTK'
         self.server_update_rate = 100
@@ -59,6 +59,9 @@ class Provider(OpenDeviceBase):
         self.nmea_sync = 0
         self.prepare_folders()
         self.ntripClient = None
+        self.connected = True
+        self.build_device_info(args[0])
+        self.build_app_info(args[1])
 
     def prepare_folders(self):
         '''
@@ -819,7 +822,7 @@ class Provider(OpenDeviceBase):
             thread = threading.Thread(
                 target=self.thread_do_upgrade_framework, args=(file,))
             thread.start()
-            print("Upgrade OpenRTK firmware started at:[{0}].".format(
+            print("Thread upgarde framework of OpenRTK start at:[{0}].".format(
                 datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')))
 
         return {
