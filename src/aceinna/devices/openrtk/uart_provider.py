@@ -12,7 +12,7 @@ from ...framework.utils import (
     helper, resource
 )
 from ...framework.context import APP_CONTEXT
-from ..base.uart_base import OpenDeviceBase
+from ..base.provider_base import OpenDeviceBase
 from ..configs.openrtk_predefine import (
     APP_STR, get_app_names
 )
@@ -96,42 +96,19 @@ class Provider(OpenDeviceBase):
                 with open(app_name_config_path, "wb") as code:
                     code.write(app_config_content)
 
-    def ping(self):
-        '''
-        Check if the connected device is OpenRTK
-        '''
-        # print('start to check if it is openrtk')
-        device_info_text = self.internal_input_command('pG')
-        app_info_text = self.internal_input_command('gV')
-
-        APP_CONTEXT.get_logger().logger.debug('Checking if is OpenRTK device...')
-        APP_CONTEXT.get_logger().logger.debug(
-            'Device: {0}'.format(device_info_text))
-        APP_CONTEXT.get_logger().logger.debug(
-            'Firmware: {0}'.format(app_info_text))
-
-        if device_info_text.find('OpenRTK') > -1:
-            self._build_device_info(device_info_text)
-            self._build_app_info(app_info_text)
-            self.connected = True
-            print('# Connected Information #')
-            split_device_info = device_info_text.split(' ')
-            print('Device: {0} {1} {2} {3}'.format(split_device_info[0], split_device_info[2], split_device_info[3], split_device_info[4]))
-            print('APP version:', app_info_text)
-            APP_CONTEXT.get_logger().logger.info(
-                'Connected {0}, {1}'.format(device_info_text, app_info_text))
-            return True
-        return False
-
-    def build_device_info(self, device_info, app_info):
+    def bind_device_info(self, device_info, app_info):
         self._build_device_info(device_info)
         self._build_app_info(app_info)
+        self.connected = True
+
+        return '# Connected {0} with UART #\n\rDevice:{1} \n\rFirmware:{2}'\
+            .format('OpenRTK', device_info, app_info)
 
     def _build_device_info(self, text):
         '''
         Build device info
         '''
-        split_text = text.split(' ')
+        split_text = [x for x in text.split(' ') if x != '']
         sn = split_text[4]
         # remove the prefix of SN
         if sn.find('SN:') == 0:
@@ -290,6 +267,9 @@ class Provider(OpenDeviceBase):
             print(e)
             return False
 
+    def after_bootloader_switch(self):
+        self.communicator.serial_port.baudrate = self.bootloader_baudrate
+
     def nmea_checksum(self, data):
         data = data.replace("\r", "").replace("\n", "").replace("$", "")
         nmeadata, cksum = re.split('\*', data)
@@ -320,8 +300,8 @@ class Provider(OpenDeviceBase):
                                     print()
                                     if self.ntrip_client_enable and self.ntripClient != None:
                                         self.ntripClient.send(str_nmea)
-                                print(str_nmea, end = '')
-                                
+                                print(str_nmea, end='')
+
                                 # else:
                                 #     print("nmea checksum wrong {0} {1}".format(cksum, calc_cksum))
                         except Exception as e:
@@ -475,7 +455,7 @@ class Provider(OpenDeviceBase):
                             if data['GPS_TimeofWeek'] - self.pS_data['GPS_TimeofWeek'] >= 0.2:
                                 self.add_output_packet('stream', 'pos', data)
                                 self.pS_data = data
-                                
+
                                 if data['insStatus'] >= 3 and data['insStatus'] <= 5:
                                     ins_status = 'INS_INACTIVE'
                                     if data['insStatus'] == 3:
@@ -495,9 +475,9 @@ class Provider(OpenDeviceBase):
 
                                     inspva = '#INSPVA,%s,%10.2f, %s, %s,%12.8f,%13.8f,%8.3f,%9.3f,%9.3f,%9.3f,%9.3f,%9.3f,%9.3f' %\
                                         (data['GPS_Week'], data['GPS_TimeofWeek'], ins_status, ins_pos_type,
-                                        data['latitude'], data['longitude'], data['height'],
-                                        data['velocityNorth'], data['velocityEast'], data['velocityUp'],
-                                        data['roll'], data['pitch'], data['heading'])
+                                         data['latitude'], data['longitude'], data['height'],
+                                         data['velocityNorth'], data['velocityEast'], data['velocityUp'],
+                                         data['roll'], data['pitch'], data['heading'])
                                     print(inspva)
                         else:
                             self.add_output_packet('stream', 'pos', data)
