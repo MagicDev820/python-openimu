@@ -3,9 +3,8 @@ Websocket server entry
 """
 import os
 import sys
-import asyncio
+
 import json
-import time
 import traceback
 import threading
 import tornado.websocket
@@ -334,8 +333,8 @@ class LoggerServerSentEvent(tornado.web.RequestHandler):
         self.set_header('Content-Type', 'text/event-stream')
         self.set_header('Access-Control-Allow-Origin', '*')
         self.set_header('Access-Control-Allow-Headers', '*')
-        self.set_header('Access-Control-Allow-Methods',
-                        'GET, POST, PUT, DELETE, PATCH, OPTIONS')
+        self.set_header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS')
+ 
 
     def get(self):
         self._loop = tornado.ioloop.PeriodicCallback(
@@ -370,7 +369,7 @@ class Webserver(EventBase):
     Websocket server
     '''
 
-    def __init__(self, **options):
+    def __init__(self, **kwargs):
         super(Webserver, self).__init__()
         self.communication = 'uart'
         self.device_provider = None
@@ -378,8 +377,7 @@ class Webserver(EventBase):
         self.ws_handler = None
         self.sse_handler = None
         self.http_server = None
-        self.non_main_ioloop = None
-        self._build_options(**options)
+        self._build_options(**kwargs)
         APP_CONTEXT.set_app(self)
 
         self.prepare_logger()
@@ -389,16 +387,11 @@ class Webserver(EventBase):
         Start to find device
         '''
         print("Python driver version: {0}".format(VERSION))
-        loop = asyncio.get_event_loop()
-        thread = threading.Thread(target=self.start_webserver, args=(loop,))
-        thread.start()
+        # start websocket server
+        webserver_thread = threading.Thread(target=self.start_webserver)
+        webserver_thread.start()
 
-        thread = threading.Thread(
-            target=self.detect_device_wrapper, args=(loop,))
-        thread.start()
-
-        self.non_main_ioloop = tornado.ioloop.IOLoop.current()
-        loop.run_forever()
+        self.detect_device(self.device_discover_handler)
 
     def prepare_logger(self):
         '''
@@ -454,10 +447,11 @@ class Webserver(EventBase):
             # if self.ws_handler:
             #     self.ws_handler.on_receive_output_packet(
             #         'stream', 'ping', {'status': 1})
-            # self.ws_handler.handle_device_found(device_provider)
+                #self.ws_handler.handle_device_found(device_provider)
 
         if self.ws_handler:
             self.ws_handler.handle_device_found(device_provider)
+
 
     def device_complete_upgrade_handler(self, device_provider):
         '''
@@ -483,16 +477,13 @@ class Webserver(EventBase):
         self.device_provider.setup(self.options)
         self.device_provider.on('exception', self.handle_device_exception)
         self.device_provider.on(
-           'complete_upgrade', self.handle_device_complete_upgrade)
+            'complete_upgrade', self.handle_device_complete_upgrade)
 
-    def start_webserver(self, current_loop):
+    def start_webserver(self):
         # self.webserver_io_loop = asyncio.new_event_loop()
         if sys.version_info[0] > 2:
             import asyncio
-            # asyncio.set_event_loop(asyncio.new_event_loop())
-            asyncio.set_event_loop(current_loop)
-
-        #self.non_main_ioloop = tornado.ioloop.IOLoop.current()
+            asyncio.set_event_loop(asyncio.new_event_loop())
         self.start_websocket_server()
 
     def start_websocket_server(self):
@@ -516,8 +507,7 @@ class Webserver(EventBase):
                         self.http_server.listen(webserver_port)
                         activated_port = webserver_port
                         break
-                    except Exception as ex:
-                        print(ex)
+                    except:
                         continue
                 if activated_port == 0:
                     raise Exception('Port in used')
@@ -527,8 +517,7 @@ class Webserver(EventBase):
             print('Websocket server is started on port', activated_port)
 
             APP_CONTEXT.get_logger().enable_msg_store_handler(store)
-            # self.non_main_ioloop.start()
-            # tornado.ioloop.IOLoop.current().start()
+            tornado.ioloop.IOLoop.instance().start()
         except Exception as ex:
             print(ex)
             # print('Cannot start a websocket server, please check if the port is in use')
@@ -557,16 +546,6 @@ class Webserver(EventBase):
         # self.device_provider.reset()
         self.detect_device(self.device_complete_upgrade_handler)
 
-    def detect_device_wrapper(self, current_loop):
-        # self.webserver_io_loop = asyncio.new_event_loop()
-        if sys.version_info[0] > 2:
-            import asyncio
-            # asyncio.set_event_loop(asyncio.new_event_loop())
-            asyncio.set_event_loop(current_loop)
-
-        #self.non_main_ioloop = tornado.ioloop.IOLoop.current()
-        self.detect_device(self.device_discover_handler)
-
     def detect_device(self, callback):
         '''find if there is a connected device'''
         print('Prepare to find device...')
@@ -584,20 +563,5 @@ class Webserver(EventBase):
         if self.http_server is not None:
             self.http_server.stop()
 
-        if self.device_provider is not None:
-            self.device_provider.close()
-
-        time.sleep(1)
-
-        if self.communicator is not None:
-            self.communicator.close()
-
-        if self.non_main_ioloop is not None:
-            self.non_main_ioloop.add_callback_from_signal(
-                self.non_main_ioloop.stop)
-            self.non_main_ioloop.stop()
-
-    def _build_options(self, **options):
-        self.options = WebserverArgs(**options)
-        self.communication = self.options.protocol.lower() \
-            if self.options.protocol is not None else 'uart'
+    def _build_options(self, **kwargs):
+        self.options = WebserverArgs(**kwargs)

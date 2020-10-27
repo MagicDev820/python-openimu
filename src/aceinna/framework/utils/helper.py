@@ -318,7 +318,7 @@ def _parse_buffer(data_buffer):
     return response
 
 
-def read_untils_have_data(communicator, packet_type, read_length=200, retry_times=20):
+def read_untils_have_data_through_serial_port(communicator, packet_type, read_length=200, retry_times=20):
     '''
     Get data from limit times of read
     '''
@@ -327,13 +327,8 @@ def read_untils_have_data(communicator, packet_type, read_length=200, retry_time
     data_buffer = []
 
     while trys < retry_times:
-        read_data = communicator.read(read_length)
-
-        if read_data is None:
-            trys += 1
-            continue
-
-        data_buffer_per_time = bytearray(read_data)
+        data_buffer_per_time = bytearray(
+            communicator.read(read_length))
         data_buffer.extend(data_buffer_per_time)
 
         response = _parse_buffer(data_buffer)

@@ -10,7 +10,7 @@ import struct
 from azure.storage.blob import BlockBlobService
 from ...framework.utils import helper
 from ...framework.utils import resource
-from ..base import OpenDeviceBase
+from ..base.uart_base import OpenDeviceBase
 from ..configs.openimu_predefine import (
     APP_STR, get_app_names
 )
@@ -106,19 +106,15 @@ class Provider(OpenDeviceBase):
             return True
         return False
 
-    def bind_device_info(self, device_info, app_info):
+    def build_device_info(self, device_info, app_info):
         self._build_device_info(device_info)
         self._build_app_info(app_info)
-        self.connected = True
-
-        return '# Connected {0} #\n\rDevice:{1} \n\rFirmware:{2}'\
-            .format('OpenIMU', device_info, app_info)
 
     def _build_device_info(self, text):
         '''
         Build device info
         '''
-        split_text = [x for x in text.split(' ') if x != '']
+        split_text = text.split(' ')
         split_len = len(split_text)
         pre_sn = split_text[3].split(':') if split_len == 4 else ''
         serial_num = pre_sn[1] if len(pre_sn) == 2 else ''
@@ -180,9 +176,6 @@ class Provider(OpenDeviceBase):
 
     def after_setup(self):
         pass
-
-    def after_bootloader_switch(self):
-        self.communicator.serial_port.baudrate = self.bootloader_baudrate
 
     def on_read_raw(self, data):
         pass

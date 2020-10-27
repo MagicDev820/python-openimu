@@ -8,9 +8,8 @@ class ParserManager:
     '''
     device_list = []
 
-    # TODO: communicator_type should be used to generate the parser
     @staticmethod
-    def build(device_type, communicator_type, properties):  # pylint:disable=unused-argument
+    def build(device_type, properties):
         '''
         Generate matched parser
         '''
