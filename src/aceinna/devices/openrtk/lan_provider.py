@@ -5,9 +5,10 @@ import datetime
 import threading
 import math
 import re
-from ..widgets import (
-    NTRIPClient, LanDataLogger
-)
+import serial
+import serial.tools.list_ports
+from .ntrip_client import NTRIPClient
+from .lan_data_logger import LanDataLogger
 from ...framework.utils import (
     helper, resource
 )
@@ -17,6 +18,13 @@ from ..configs.openrtk_predefine import (
     APP_STR, get_openrtk_products
 )
 from ..decorator import with_device_message
+from .firmware_parser import parser as firmware_content_parser
+from ...models import InternalCombineAppParseRule
+from ..upgrade_workers import (
+    FirmwareUpgradeWorker,
+    SDKUpgradeWorker
+)
+from ..upgrade_center import UpgradeCenter
 from ..parsers.open_field_parser import encode_value
 from ...framework.utils.print import print_yellow
 
