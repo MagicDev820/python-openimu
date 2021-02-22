@@ -1,4 +1,3 @@
-import os
 import sys
 import json
 import traceback
@@ -332,8 +331,7 @@ class UploadHandler(tornado.web.RequestHandler):
                 'success': True,
                 'data': uploaded_files
             })
-        except Exception as ex:
-            print_red(ex)
+        except:
             self.write({
                 'success': False
             })
