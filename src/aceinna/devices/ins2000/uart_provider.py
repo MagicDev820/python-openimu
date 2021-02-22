@@ -19,6 +19,7 @@ from ...framework.configuration import get_config
 from ..upgrade_workers import FirmwareUpgradeWorker
 from ..upgrade_center import UpgradeCenter
 
+
 class Provider(OpenDeviceBase):
     '''
     INS2000 UART provider
@@ -94,7 +95,7 @@ class Provider(OpenDeviceBase):
         '''
         load properties
         '''
-        #Load config from user working path
+        # Load config from user working path
         local_config_file_path = os.path.join(os.getcwd(), 'INS2000.json')
         if os.path.isfile(local_config_file_path):
             with open(local_config_file_path) as json_data:
@@ -109,7 +110,8 @@ class Provider(OpenDeviceBase):
             self.properties = json.load(json_data)
 
     def after_setup(self):
-        setupcommands = self.properties["setupcommands"]
+        setupcommands1 = self.properties["setupcommands1"]
+        setupcommands7 = self.properties["setupcommands7"]
 
         if self.data_folder_path is not None:
             dir_time = time.strftime("%Y%m%d_%H%M%S", time.localtime())
@@ -121,9 +123,10 @@ class Provider(OpenDeviceBase):
                 file_name + '/' + 'raw_' + file_time + '.bin', "wb")
 
         # self.communicator.flushInput()
-        for cmd in setupcommands:
+        for cmd in setupcommands1:
             self.communicator.write(cmd.encode())
-            time.sleep(0.01)
+        for cmd in setupcommands7:
+            self.communicator.write(cmd.encode())
 
     def after_bootloader_switch(self):
         self.communicator.serial_port.baudrate = self.bootloader_baudrate
