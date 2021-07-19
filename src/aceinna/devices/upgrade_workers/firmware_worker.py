@@ -3,19 +3,6 @@ from ..base.upgrade_worker_base import UpgradeWorkerBase
 from ...framework.utils import helper
 from . import (UPGRADE_EVENT, UPGRADE_GROUP)
 
-
-class EVENT_TYPE:
-    '''
-    Event type of Device Message Center
-    '''
-    FIRST_PACKET = 'first_packet'
-    BEFORE_WRITE = 'before_write'
-    AFTER_WRITE = 'after_write'
-    FINISH = 'finish'
-    ERROR = 'error'
-    PROGRESS = 'progress'
-
-
 class FirmwareUpgradeWorker(UpgradeWorkerBase):
     '''Firmware upgrade worker
     '''
