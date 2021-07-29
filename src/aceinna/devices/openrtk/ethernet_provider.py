@@ -7,19 +7,31 @@ import threading
 import math
 import re
 import struct
-from ..widgets import (NTRIPClient, EthernetDataLogger,
-                       EthernetDebugDataLogger, EthernetRTCMDataLogger)
-from ...framework.utils import (helper, resource)
+from ..widgets import (
+    NTRIPClient, EthernetDataLogger, EthernetDebugDataLogger, EthernetRTCMDataLogger
+)
+from ...framework.utils import (
+    helper, resource
+)
 from ...framework.context import APP_CONTEXT
 from ...framework.utils.firmware_parser import parser as firmware_content_parser
 from ..base.provider_base import OpenDeviceBase
-from ..configs.openrtk_predefine import (APP_STR, get_openrtk_products,
-                                         get_configuratin_file_mapping)
+from ..configs.openrtk_predefine import (
+    APP_STR, get_openrtk_products, get_configuratin_file_mapping
+)
 from ..decorator import with_device_message
 from ...models import InternalCombineAppParseRule
 from ..parsers.open_field_parser import encode_value
-from ...framework.utils.print import (print_yellow, print_green)
-from ..upgrade_workers import (EthernetFirmwareUpgradeWorker, UPGRADE_EVENT)
+from ...framework.utils.print import print_yellow
+from ..upgrade_workers import (
+    EthernetFirmwareUpgradeWorker,
+    FirmwareUpgradeWorker,
+    SDK9100UpgradeWorker,
+    JumpBootloaderWorker,
+    JumpApplicationWorker,
+    UPGRADE_EVENT,
+    UPGRADE_GROUP
+)
 
 
 class Provider(OpenDeviceBase):
@@ -69,8 +81,8 @@ class Provider(OpenDeviceBase):
         self.data_folder = data_folder_path
 
         # copy contents of app_config under executor path
-        self.setting_folder_path = os.path.join(executor_path,
-                                                setting_folder_name)
+        self.setting_folder_path = os.path.join(
+            executor_path, setting_folder_name)
 
         all_products = get_openrtk_products()
         config_file_mapping = get_configuratin_file_mapping()
@@ -89,9 +101,7 @@ class Provider(OpenDeviceBase):
                     if not os.path.isdir(app_name_path):
                         os.makedirs(app_name_path)
                     app_config_content = resource.get_content_from_bundle(
-                        setting_folder_name,
-                        os.path.join(product, app_name,
-                                     config_file_mapping[product]))
+                        setting_folder_name, os.path.join(product, app_name, config_file_mapping[product]))
                     if app_config_content is None:
                         continue
 
@@ -143,7 +153,8 @@ class Provider(OpenDeviceBase):
         app_version = text
 
         split_text = app_version.split(' ')
-        app_name = next((item for item in APP_STR if item in split_text), None)
+        app_name = next(
+            (item for item in APP_STR if item in split_text), None)
 
         if not app_name:
             app_name = 'RTK_INS'
@@ -168,8 +179,8 @@ class Provider(OpenDeviceBase):
         # Load the openimu.json based on its app
         product_name = self.device_info['name']
         app_name = 'RTK_INS'  # self.app_info['app_name']
-        app_file_path = os.path.join(self.setting_folder_path, product_name,
-                                     app_name, 'ins401.json')
+        app_file_path = os.path.join(
+            self.setting_folder_path, product_name, app_name, 'ins401.json')
 
         with open(app_file_path) as json_data:
             self.properties = json.load(json_data)
@@ -179,8 +190,7 @@ class Provider(OpenDeviceBase):
                 'Failed to extract app version information from unit.' +
                 '\nThe supported application list is {0}.'.format(APP_STR) +
                 '\nTo keep runing, use INS configuration as default.' +
-                '\nYou can choose to place your json file under execution path if it is an unknown application.'
-            )
+                '\nYou can choose to place your json file under execution path if it is an unknown application.')
 
     def ntrip_client_thread(self):
         self.ntrip_client = NTRIPClient(self.properties)
@@ -202,7 +212,9 @@ class Provider(OpenDeviceBase):
         if self.communicator.can_write() and not self.is_upgrading:
             whole_packet = helper.build_ethernet_packet(
                 self.communicator.get_dst_mac(),
-                self.communicator.get_src_mac(), b'\x02\x0b', data)
+                self.communicator.get_src_mac(),
+                b'\x02\x0b',
+                data)
 
             self.communicator.write(whole_packet)
             pass
@@ -212,40 +224,42 @@ class Provider(OpenDeviceBase):
         self.ntrip_client_enable = self.cli_options and self.cli_options.ntrip_client
         # with_raw_log = self.cli_options and self.cli_options.with_raw_log
 
+        if set_user_para:
+            result = self.set_params(
+                self.properties["initial"]["userParameters"])
+            ##print('set user para {0}'.format(result))
+            if result['packetType'] == 'success':
+                self.save_config()
+
+        # start ntrip client
+        if self.properties["initial"].__contains__("ntrip") and not self.ntrip_client and not self.is_in_bootloader:
+            threading.Thread(target=self.ntrip_client_thread).start()
+
         try:
-            if self.data_folder:
+            if self.data_folder is not None:
                 dir_time = time.strftime("%Y%m%d_%H%M%S", time.localtime())
-                file_time = time.strftime("%Y_%m_%d_%H_%M_%S",
-                                          time.localtime())
+                file_time = time.strftime(
+                    "%Y_%m_%d_%H_%M_%S", time.localtime())
                 file_name = self.data_folder + '/' + 'ins401_log_' + dir_time
                 os.mkdir(file_name)
                 self.rtk_log_file_name = file_name
-
                 self.user_logf = open(
                     file_name + '/' + 'user_' + file_time + '.bin', "wb")
+                # self.debug_logf = open(
+                #     file_name + '/' + 'debug_' + file_time + '.bin', "wb")
                 self.rtcm_logf = open(
                     file_name + '/' + 'rtcm_base_' + file_time + '.bin', "wb")
                 self.rtcm_rover_logf = open(
                     file_name + '/' + 'rtcm_rover_' + file_time + '.bin', "wb")
 
-            if set_user_para:
-                result = self.set_params(
-                    self.properties["initial"]["userParameters"])
-                ##print('set user para {0}'.format(result))
-                if result['packetType'] == 'success':
-                    self.save_config()
-
-                # check saved result
-                self.check_predefined_result()
-
-            # start ntrip client
-            if self.properties["initial"].__contains__("ntrip") \
-                    and not self.ntrip_client and not self.is_in_bootloader:
-                threading.Thread(target=self.ntrip_client_thread).start()
+            # start a thread to log data
+            # threading.Thread(target=self.thread_data_log).start()
+            # threading.Thread(target=self.thread_debug_data_log).start()
+            # threading.Thread(target=self.thread_rtcm_data_log).start()
 
             self.save_device_info()
         except Exception as e:
-            print('Exception in after setup', e)
+            print(e)
             return False
 
     def nmea_checksum(self, data):
@@ -271,14 +285,14 @@ class Provider(OpenDeviceBase):
                     if bytedata == 0x0A:
                         try:
                             str_nmea = ''.join(self.nmea_buffer)
-                            cksum, calc_cksum = self.nmea_checksum(str_nmea)
+                            cksum, calc_cksum = self.nmea_checksum(
+                                str_nmea)
                             if cksum == calc_cksum:
                                 if str_nmea.find("$GPGGA") != -1:
                                     if self.ntrip_client:
                                         self.ntrip_client.send(str_nmea)
                                 self.user_logf.write(str_nmea.encode())
-                            APP_CONTEXT.get_print_logger().info(
-                                str_nmea.replace('\r\n', ''))
+                            APP_CONTEXT.get_print_logger().info(str_nmea.replace('\r\n', ''))
                         except Exception as e:
                             # print('NMEA fault:{0}'.format(e))
                             pass
@@ -290,9 +304,8 @@ class Provider(OpenDeviceBase):
         #     self.user_logf.flush()
 
     def thread_data_log(self, *args, **kwargs):
-        self.ethernet_data_logger = EthernetDataLogger(self.properties,
-                                                       self.communicator,
-                                                       self.user_logf)
+        self.ethernet_data_logger = EthernetDataLogger(
+            self.properties, self.communicator, self.user_logf)
         self.ethernet_data_logger.run()
 
     def thread_debug_data_log(self, *args, **kwargs):
@@ -305,7 +318,7 @@ class Provider(OpenDeviceBase):
             self.properties, self.communicator, self.rtcm_logf)
         self.ethernet_rtcm_data_logger.run()
 
-    def on_receive_output_packet(self, packet_type, data, *args, **kwargs):
+    def on_receive_output_packet(self, packet_type, data, error=None):
         '''
         Listener for getting output packet
         '''
@@ -313,9 +326,8 @@ class Provider(OpenDeviceBase):
             if self.rtcm_rover_logf:
                 self.rtcm_rover_logf.write(bytes(data))
         else:
-            raw_data = kwargs.get('raw')
-            if self.user_logf and raw_data:
-                self.user_logf.write(bytes(raw_data))
+            if self.user_logf:
+                self.user_logf.write(bytes(data))
 
     def before_write_content(self, core, content_len):
         command_CS = [0x04, 0xaa]
@@ -324,7 +336,8 @@ class Provider(OpenDeviceBase):
         message_bytes.extend(struct.pack('>I', content_len))
 
         command_line = helper.build_ethernet_packet(
-            self.communicator.get_dst_mac(), self.communicator.get_src_mac(),
+            self.communicator.get_dst_mac(),
+            self.communicator.get_src_mac(),
             command_CS, message_bytes)
 
         time.sleep(3)  # sleep 3s, to wait for bootloader ready
@@ -339,26 +352,41 @@ class Provider(OpenDeviceBase):
         ''' Build upgarde worker by rule and content
         '''
         if rule == 'rtk':
-            rtk_upgrade_worker = EthernetFirmwareUpgradeWorker(
-                self.communicator,
-                lambda: helper.format_firmware_content(content), 192)
-            rtk_upgrade_worker.on(UPGRADE_EVENT.FIRST_PACKET,
-                                  lambda: time.sleep(12))
+            rtk_upgrade_worker = FirmwareUpgradeWorker(
+                self.communicator, lambda: helper.format_firmware_content(content), 192)
+            rtk_upgrade_worker.name = 'MAIN_RTK'
             rtk_upgrade_worker.on(
-                UPGRADE_EVENT.BEFORE_WRITE,
-                lambda: self.before_write_content('0', len(content)))
+                UPGRADE_EVENT.FIRST_PACKET, lambda: time.sleep(12))
+            rtk_upgrade_worker.on(UPGRADE_EVENT.BEFORE_WRITE,
+                                  lambda: self.before_write_content('0', len(content)))
             return rtk_upgrade_worker
 
         if rule == 'ins':
-            ins_upgrade_worker = EthernetFirmwareUpgradeWorker(
-                self.communicator,
-                lambda: helper.format_firmware_content(content), 192)
-            ins_upgrade_worker.on(UPGRADE_EVENT.FIRST_PACKET,
-                                  lambda: time.sleep(12))
+            ins_upgrade_worker = FirmwareUpgradeWorker(
+                self.communicator, lambda: helper.format_firmware_content(content), 192)
+            ins_upgrade_worker.name = 'MAIN_RTK'
+            ins_upgrade_worker.group = UPGRADE_GROUP.FIRMWARE
             ins_upgrade_worker.on(
-                UPGRADE_EVENT.BEFORE_WRITE,
-                lambda: self.before_write_content('1', len(content)))
+                UPGRADE_EVENT.FIRST_PACKET, lambda: time.sleep(12))
+            ins_upgrade_worker.on(UPGRADE_EVENT.BEFORE_WRITE,
+                                  lambda: self.before_write_content('1', len(content)))
             return ins_upgrade_worker
+
+        if rule == 'sdk':
+            sdk_upgrade_worker = SDK9100UpgradeWorker(
+                self.communicator, lambda: helper.format_firmware_content(content), 192)
+            sdk_upgrade_worker.group = UPGRADE_GROUP.FIRMWARE
+
+        if rule == 'imu':
+            imu_upgrade_worker = FirmwareUpgradeWorker(
+                self.communicator, lambda: helper.format_firmware_content(content), 192)
+            imu_upgrade_worker.name = 'SUB_IMU'
+            imu_upgrade_worker.group = UPGRADE_GROUP.FIRMWARE
+            imu_upgrade_worker.on(
+                UPGRADE_EVENT.FIRST_PACKET, lambda: time.sleep(5))
+            imu_upgrade_worker.on(UPGRADE_EVENT.BEFORE_WRITE,
+                                  lambda: self.before_write_content('0', len(content)))
+            return imu_upgrade_worker
 
     def get_upgrade_workers(self, firmware_content):
         workers = []
@@ -366,6 +394,7 @@ class Provider(OpenDeviceBase):
             InternalCombineAppParseRule('rtk', 'rtk_start:', 4),
             InternalCombineAppParseRule('ins', 'ins_start:', 4),
             InternalCombineAppParseRule('sdk', 'sdk_start:', 4),
+            InternalCombineAppParseRule('imu', 'imu_start:', 4),
         ]
 
         parsed_content = firmware_content_parser(firmware_content, rules)
@@ -381,6 +410,59 @@ class Provider(OpenDeviceBase):
                 continue
 
             workers.append(worker)
+
+        # wrap ins bootloader
+        start_index = -1
+        end_index = -1
+        for i, worker in enumerate(workers):
+            if isinstance(worker, FirmwareUpgradeWorker) and worker.name == 'MAIN_RTK':
+                start_index = i if start_index == -1 else start_index
+                end_index = i
+        dst_mac = self.communicator.get_dst_mac()
+        src_mac = self.communicator.get_src_mac()
+        ins_jump_bootloader_command = helper.build_ethernet_packet(
+            dst_mac, src_mac, bytes([0x01, 0xaa]))
+        ins_jump_bootloader_worker = JumpBootloaderWorker(
+            self.communicator, command=ins_jump_bootloader_command)
+        ins_jump_bootloader_worker.group = UPGRADE_GROUP.FIRMWARE
+
+        ins_jump_application_command = helper.build_ethernet_packet(
+            dst_mac, src_mac, bytes([0x02, 0xaa]))
+        ins_jump_application_worker = JumpApplicationWorker(
+            self.communicator, command=ins_jump_application_command)
+        ins_jump_application_worker.group = UPGRADE_GROUP.FIRMWARE
+
+        if start_index > -1 and end_index > -1:
+            workers.insert(
+                start_index, ins_jump_bootloader_worker)
+            workers.insert(
+                end_index+2, ins_jump_application_worker)
+
+        # wrap imu bootloader
+        start_index = -1
+        end_index = -1
+        for i, worker in enumerate(workers):
+            if isinstance(worker, FirmwareUpgradeWorker) and worker.name == 'SUB_IMU':
+                start_index = i if start_index == -1 else start_index
+                end_index = i
+
+        imu_jump_bootloader_command = helper.build_ethernet_packet(
+            dst_mac, src_mac, bytes([0x49, 0x4a]), False)
+        imu_jump_bootloader_worker = JumpBootloaderWorker(
+            self.communicator, command=imu_jump_bootloader_command)
+        imu_jump_bootloader_worker.group = UPGRADE_GROUP.FIRMWARE
+
+        imu_jump_application_command = helper.build_ethernet_packet(
+            dst_mac, src_mac, bytes([0x41, 0x4a]), False)
+        imu_jump_application_worker = JumpApplicationWorker(
+            self.communicator, command=imu_jump_application_command)
+        imu_jump_application_worker.group = UPGRADE_GROUP.FIRMWARE
+
+        if start_index > -1 and end_index > -1:
+            workers.insert(
+                start_index, imu_jump_bootloader_worker)
+            workers.insert(
+                end_index+2, imu_jump_application_worker)
 
         return workers
 
@@ -399,102 +481,22 @@ class Provider(OpenDeviceBase):
 
         return 'IDLE'
 
-    def check_predefined_result(self):
+    def save_device_info(self):
+        if not self.rtk_log_file_name or not self._device_info_string:
+            return
+
         local_time = time.localtime()
         formatted_file_time = time.strftime("%Y_%m_%d_%H_%M_%S", local_time)
         file_path = os.path.join(
             self.rtk_log_file_name,
-            'parameters_predefined_{0}.json'.format(formatted_file_time))
-        # save parameters to data log folder after predefined parameters setup
-        result = self.get_params()
-        if result['packetType'] == 'inputParams':
-            with open(file_path, 'w') as outfile:
-                json.dump(result['data'], outfile)
-
-        # compare saved parameters with predefined parameters
-        hashed_predefined_parameters = helper.collection_to_dict(
-            self.properties["initial"]["userParameters"], key='paramId')
-        hashed_current_parameters = helper.collection_to_dict(result['data'],
-                                                              key='paramId')
-        success_count = 0
-        fail_count = 0
-        fail_parameters = []
-        for key in hashed_predefined_parameters:
-            #print(hashed_current_parameters[key]['name'], 'current:',hashed_current_parameters[key]['value'],'predefined:',hashed_predefined_parameters[key]['value'])
-            if hashed_current_parameters[key]['value'] == \
-                    hashed_predefined_parameters[key]['value']:
-                success_count += 1
-            else:
-                fail_count += 1
-                fail_parameters.append(
-                    hashed_predefined_parameters[key]['name'])
-
-        check_result = 'Predefined Parameters are saved. Success ({0}), Fail ({1})'.format(
-            success_count, fail_count)
-        if success_count == len(hashed_predefined_parameters.keys()):
-            print_green(check_result)
-
-        if fail_count > 0:
-            print_yellow(check_result)
-            print_yellow('The failed parameters: {0}'.format(fail_parameters))
-
-    def save_device_info(self):
-        ''' Save device configuration
-            File name: configuration.json
-        '''
-        if not self.rtk_log_file_name or not self._device_info_string:
-            return
-
-        # local_time = time.localtime()
-        # formatted_file_time = time.strftime("%Y_%m_%d_%H_%M_%S", local_time)
-        # file_path = os.path.join(
-        #     self.rtk_log_file_name,
-        #     'device_info_{0}.txt'.format(formatted_file_time)
-        # )
-        # with open(file_path, 'w') as outfile:
-        #     outfile.write(self._device_info_string)
-
-        if self.is_in_bootloader:
-            return
-
-        result = self.get_params()
-
-        device_configuration = None
-        file_path = os.path.join(self.rtk_log_file_name, 'configuration.json')
-
-        if not os.path.exists(file_path):
-            device_configuration = []
-        else:
-            with open(file_path) as json_data:
-                device_configuration = (list)(json.load(json_data))
-
-        if result['packetType'] == 'inputParams':
-            session_info = dict()
-            session_info['time'] = time.strftime("%Y-%m-%d %H:%M:%S",
-                                                 time.localtime())
-            session_info['device'] = self.device_info
-            session_info['app'] = self.app_info
-            session_info['interface'] = self.cli_options.interface
-            parameters_configuration = dict()
-            for item in result['data']:
-                param_name = item['name']
-                param_value = item['value']
-                parameters_configuration[param_name] = param_value
-
-            session_info['parameters'] = parameters_configuration
-            device_configuration.append(session_info)
-
-            with open(file_path, 'w') as outfile:
-                json.dump(device_configuration,
-                          outfile,
-                          indent=4,
-                          ensure_ascii=False)
+            'device_info_{0}.txt'.format(formatted_file_time)
+        )
+        with open(file_path, 'w') as outfile:
+            outfile.write(self._device_info_string)
 
     def after_upgrade_completed(self):
         # start ntrip client
-        if self.properties["initial"].__contains__(
-                "ntrip"
-        ) and not self.ntrip_client and not self.is_in_bootloader:
+        if self.properties["initial"].__contains__("ntrip") and not self.ntrip_client and not self.is_in_bootloader:
             thead = threading.Thread(target=self.ntrip_client_thread)
             thead.start()
 
@@ -505,34 +507,26 @@ class Provider(OpenDeviceBase):
         '''
         Get server connection status
         '''
-        return {'packetType': 'ping', 'data': {'status': '1'}}
+        return {
+            'packetType': 'ping',
+            'data': {'status': '1'}
+        }
 
     def get_device_info(self, *args):  # pylint: disable=invalid-name
         '''
         Get device information
         '''
         return {
-            'packetType':
-            'deviceInfo',
-            'data': [{
-                'name': 'Product Name',
-                'value': self.device_info['name']
-            }, {
-                'name': 'IMU',
-                'value': self.device_info['imu']
-            }, {
-                'name': 'PN',
-                'value': self.device_info['pn']
-            }, {
-                'name': 'Firmware Version',
-                'value': self.device_info['firmware_version']
-            }, {
-                'name': 'SN',
-                'value': self.device_info['sn']
-            }, {
-                'name': 'App Version',
-                'value': self.app_info['version']
-            }]
+            'packetType': 'deviceInfo',
+            'data':  [
+                {'name': 'Product Name', 'value': self.device_info['name']},
+                {'name': 'IMU', 'value': self.device_info['imu']},
+                {'name': 'PN', 'value': self.device_info['pn']},
+                {'name': 'Firmware Version',
+                 'value': self.device_info['firmware_version']},
+                {'name': 'SN', 'value': self.device_info['sn']},
+                {'name': 'App Version', 'value': self.app_info['version']}
+            ]
         }
 
     def get_log_info(self):
@@ -569,47 +563,74 @@ class Provider(OpenDeviceBase):
         has_error = False
         parameter_values = []
 
-        for parameter in self.properties['userConfiguration']:
-            if parameter['paramId'] == 0:
-                continue
+        if self.app_info['app_name'] == 'INS':
+            conf_parameters = self.properties['userConfiguration']
+            conf_parameters_len = len(conf_parameters)-1
+            step = 10
 
-            result = self.get_param(parameter)
-            if result['packetType'] == 'error':
+            for i in range(2, conf_parameters_len, step):
+                start_byte = i
+                end_byte = i+step-1 if i+step < conf_parameters_len else conf_parameters_len
+
+                command_line = helper.build_packet(
+                    'gB', [start_byte, end_byte])
+                result = yield self._message_center.build(command=command_line, timeout=2)
+                if result['error']:
+                    has_error = True
+                    break
+
+                parameter_values.extend(result['data'])
+        else:
+            command_line = helper.build_input_packet('gA')
+            result = yield self._message_center.build(command=command_line, timeout=3)
+            if result['error']:
                 has_error = True
-                break
 
-            parameter_values.append(result['data'])
+            parameter_values = result['data']
 
         if not has_error:
             self.parameters = parameter_values
-            yield {'packetType': 'inputParams', 'data': parameter_values}
+            yield {
+                'packetType': 'inputParams',
+                'data': parameter_values
+            }
 
-        yield {'packetType': 'error', 'data': 'No Response'}
+        yield {
+            'packetType': 'error',
+            'data': 'No Response'
+        }
 
     @with_device_message
     def get_param(self, params, *args):  # pylint: disable=unused-argument
         '''
         Update paramter value
         '''
-        gP = b'\x02\xcc'
-        message_bytes = []
-        message_bytes.extend(encode_value('uint32', params['paramId']))
-        command_line = command_line = helper.build_ethernet_packet(
-            self.communicator.get_dst_mac(), self.communicator.get_src_mac(),
-            gP, message_bytes)
+        command_line = helper.build_input_packet(
+            'gP', properties=self.properties, param=params['paramId'])
+        # self.communicator.write(command_line)
+        # result = self.get_input_result('gP', timeout=1)
         result = yield self._message_center.build(command=command_line)
 
         data = result['data']
         error = result['error']
 
         if error:
-            yield {'packetType': 'error', 'data': 'No Response'}
+            yield {
+                'packetType': 'error',
+                'data': 'No Response'
+            }
 
         if data:
             self.parameters = data
-            yield {'packetType': 'inputParam', 'data': data}
+            yield {
+                'packetType': 'inputParam',
+                'data': data
+            }
 
-        yield {'packetType': 'error', 'data': 'No Response'}
+        yield {
+            'packetType': 'error',
+            'data': 'No Response'
+        }
 
     @with_device_message
     def set_params(self, params, *args):  # pylint: disable=unused-argument
@@ -617,78 +638,143 @@ class Provider(OpenDeviceBase):
         Update paramters value
         '''
         input_parameters = self.properties['userConfiguration']
+        grouped_parameters = {}
 
         for parameter in params:
-            exist_parameter = next((x for x in input_parameters
-                                    if x['paramId'] == parameter['paramId']),
-                                   None)
+            exist_parameter = next(
+                (x for x in input_parameters if x['paramId'] == parameter['paramId']), None)
 
             if exist_parameter:
-                parameter['type'] = exist_parameter['type']
-                result = self.set_param(parameter)
+                has_group = grouped_parameters.__contains__(
+                    exist_parameter['category'])
+                if not has_group:
+                    grouped_parameters[exist_parameter['category']] = []
 
-                packet_type = result['packetType']
-                data = result['data']
+                current_group = grouped_parameters[exist_parameter['category']]
 
-                if packet_type == 'error':
-                    yield {'packetType': 'error', 'data': {'error': data}}
-                    break
+                current_group.append(
+                    {'paramId': parameter['paramId'], 'value': parameter['value'], 'type': exist_parameter['type']})
 
-                if data['error'] > 0:
-                    yield {'packetType': 'error', 'data': {'error': data}}
-                    break
+        for group in grouped_parameters.values():
+            message_bytes = []
+            for parameter in group:
+                message_bytes.extend(
+                    encode_value('int8', parameter['paramId'])
+                )
+                message_bytes.extend(
+                    encode_value(parameter['type'], parameter['value'])
+                )
+                # print('parameter type {0}, value {1}'.format(
+                #     parameter['type'], parameter['value']))
+            # result = self.set_param(parameter)
+            command_line = helper.build_packet(
+                b'\x03\xcc', message_bytes)
+            # for s in command_line:
+            #     print(hex(s))
 
-        yield {'packetType': 'success', 'data': {'error': 0}}
+            result = yield self._message_center.build(command=command_line)
+
+            packet_type = result['packet_type']
+            data = result['data']
+
+            if packet_type == 'error':
+                yield {
+                    'packetType': 'error',
+                    'data': {
+                        'error': data
+                    }
+                }
+                break
+
+            if data > 0:
+                yield {
+                    'packetType': 'error',
+                    'data': {
+                        'error': data
+                    }
+                }
+                break
+
+        yield {
+            'packetType': 'success',
+            'data': {
+                'error': 0
+            }
+        }
 
     @with_device_message
     def set_param(self, params, *args):  # pylint: disable=unused-argument
         '''
         Update paramter value
         '''
-        uP = b'\x03\xcc'
-        message_bytes = []
-        message_bytes.extend(encode_value('uint32', params['paramId']))
-        message_bytes.extend(encode_value(params['type'], params['value']))
-        command_line = helper.build_ethernet_packet(
-            self.communicator.get_dst_mac(), self.communicator.get_src_mac(),
-            uP, message_bytes)
+        command_line = helper.build_input_packet(
+            'uP', properties=self.properties, param=params['paramId'], value=params['value'])
+        # self.communicator.write(command_line)
+        # result = self.get_input_result('uP', timeout=1)
         result = yield self._message_center.build(command=command_line)
 
         error = result['error']
         data = result['data']
         if error:
-            yield {'packetType': 'error', 'data': {'error': data}}
+            yield {
+                'packetType': 'error',
+                'data': {
+                    'error': data
+                }
+            }
 
-        yield {'packetType': 'success', 'data': {'error': data}}
+        yield {
+            'packetType': 'success',
+            'data': {
+                'error': data
+            }
+        }
 
     @with_device_message
     def save_config(self, *args):  # pylint: disable=unused-argument
         '''
         Save configuration
         '''
-        sC = b'\x04\xcc'
-        command_line = helper.build_ethernet_packet(
-            self.communicator.get_dst_mac(), self.communicator.get_src_mac(),
-            sC)
-
+        command_line = helper.build_input_packet('sC')
         # self.communicator.write(command_line)
         # result = self.get_input_result('sC', timeout=2)
-        result = yield self._message_center.build(command=command_line,
-                                                  timeout=2)
+        result = yield self._message_center.build(command=command_line, timeout=2)
 
         data = result['data']
         error = result['error']
         if data:
-            yield {'packetType': 'success', 'data': error}
+            yield {
+                'packetType': 'success',
+                'data': error
+            }
 
-        yield {'packetType': 'success', 'data': error}
+        yield {
+            'packetType': 'success',
+            'data': error
+        }
 
     @with_device_message
     def reset_params(self, params, *args):  # pylint: disable=unused-argument
         '''
         Reset params to default
         '''
-        raise Exception('Not implemented')
+        command_line = helper.build_input_packet('rD')
+        result = yield self._message_center.build(command=command_line, timeout=2)
+
+        error = result['error']
+        data = result['data']
+        if error:
+            yield {
+                'packetType': 'error',
+                'data': {
+                    'error': error
+                }
+            }
+
+        yield {
+            'packetType': 'success',
+            'data': data
+        }
 
     def upgrade_framework(self, params, *args):  # pylint: disable=unused-argument
         '''
@@ -709,24 +795,33 @@ class Provider(OpenDeviceBase):
             if self._logger is not None:
                 self._logger.stop_user_log()
 
-            thread = threading.Thread(target=self.thread_do_upgrade_framework,
-                                      args=(file, ))
+            thread = threading.Thread(
+                target=self.thread_do_upgrade_framework, args=(file,))
             thread.start()
             print("Upgrade RTK330LA firmware started at:[{0}].".format(
                 datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')))
 
-        return {'packetType': 'success'}
+        return {
+            'packetType': 'success'
+        }
 
     @with_device_message
     def send_command(self, command_line):
         # command_line = #build a command
         # helper.build_input_packet('rD')
-        result = yield self._message_center.build(command=command_line,
-                                                  timeout=5)
+        result = yield self._message_center.build(command=command_line, timeout=5)
 
         error = result['error']
         data = result['data']
         if error:
-            yield {'packetType': 'error', 'data': {'error': error}}
+            yield {
+                'packetType': 'error',
+                'data': {
+                    'error': error
+                }
+            }
 
-        yield {'packetType': 'success', 'data': data}
+        yield {
+            'packetType': 'success',
+            'data': data
+        }

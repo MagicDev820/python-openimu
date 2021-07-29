@@ -74,7 +74,7 @@ class OpenDeviceBase(EventBase):
         '''
 
     @abstractmethod
-    def on_receive_output_packet(self, packet_type, data, *args, **kwargs):
+    def on_receive_output_packet(self, packet_type, data):
         '''
         Listener for receiving output packet
         '''
@@ -165,7 +165,7 @@ class OpenDeviceBase(EventBase):
         self.connected = False
         self.emit('exception', error_type, message)
 
-    def on_receive_continuous_messsage(self, packet_type, data, event_time, *args, **kwargs):
+    def on_receive_continuous_messsage(self, packet_type, data, event_time):
         '''
         event handler after got continuous message
         '''
@@ -178,7 +178,7 @@ class OpenDeviceBase(EventBase):
         else:
             self._logger.append(packet_type, data)
 
-        self.on_receive_output_packet(packet_type, data, *args, **kwargs)
+        self.on_receive_output_packet(packet_type, data)
 
     def on_crc_failure(self, packet_type, event_time):
         '''
@@ -255,26 +255,8 @@ class OpenDeviceBase(EventBase):
         '''
         Restart device
         '''
-        # output firmware upgrade finished
-        self.jump_to_application()
-
         if self.is_upgrading:
             self.emit('upgrade_restart')
-
-    def enter_bootloader(self, *args):
-        self._message_center.pause()
-
-        command_line = helper.build_bootloader_input_packet('JI')
-        self.communicator.write(command_line)
-        time.sleep(3)
-        helper.read_untils_have_data(
-            self.communicator, 'JI', 1000, 50)
-
-        # ping and update the device info
-        if self.communicator.type == 'uart':
-            self.communicator.serial_port.baudrate = self.bootloader_baudrate
-
-        # self._message_center.resume()
 
     def thread_do_upgrade_framework(self, file):
         '''
@@ -286,10 +268,6 @@ class OpenDeviceBase(EventBase):
             if not can_download:
                 self.handle_upgrade_error('cannot find firmware file')
                 return
-
-            # run command JI
-            if not self.is_in_bootloader:
-                self.jump_to_bootloader()
 
             workers = self.get_upgrade_workers(firmware_content)
 
