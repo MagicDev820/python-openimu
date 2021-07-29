@@ -23,8 +23,6 @@ from ..decorator import with_device_message
 from ...framework.configuration import get_config
 from ..upgrade_workers import (
     FirmwareUpgradeWorker,
-    JumpBootloaderWorker,
-    JumpApplicationWorker,
     UPGRADE_EVENT
 )
 from ...framework.utils.print import print_yellow
@@ -245,12 +243,7 @@ class Provider(OpenDeviceBase):
             self.communicator, self.bootloader_baudrate, firmware_content)
         firmware_worker.on(
             UPGRADE_EVENT.FIRST_PACKET, lambda: time.sleep(8))
-
-        jump_bootloader_worker = JumpBootloaderWorker(self.communicator)
-        jump_application_worker = JumpApplicationWorker(
-            self.communicator, bootloader_baudrate=self.bootloader_baudrate)
-
-        return [jump_bootloader_worker, firmware_worker, jump_application_worker]
+        return [firmware_worker]
 
     def get_device_connection_info(self):
         return {
