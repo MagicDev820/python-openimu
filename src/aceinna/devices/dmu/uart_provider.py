@@ -223,7 +223,7 @@ class Provider(OpenDeviceBase):
         firmware_worker.on(UPGRADE_EVENT.BEFORE_WRITE,
                            lambda: self.before_write_content())
         firmware_worker.on(
-            UPGRADE_EVENT.FIRST_PACKET, lambda: time.sleep(5))
+            UPGRADE_EVENT.FIRST_PACKET, lambda: time.sleep(8))
 
         jump_bootloader_command = helper.build_bootloader_input_packet(
             'JI')
